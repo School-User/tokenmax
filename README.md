@@ -11,7 +11,7 @@ How many AI tokens did you use this year? TokenMax counts them across your tools
 
 ## Install
 
-Linux, Python 3.9 or newer, and a terminal with 24-bit colour for the cards.
+Linux, Python 3.9 or newer, and a terminal with 24-bit color for the cards.
 
 ```sh
 git clone https://github.com/School-User/tokenmax ~/tokenmax
@@ -62,7 +62,7 @@ Everything is in `~/.config/tokenmax/config.json`:
 
 - Total = uncached input + output (with reasoning) + cache reads + cache writes. Tools report these differently, so each reader brings them to the same form first. Expect cache reads to be most of it.
 - The total is what your logs show. Browser chats and tools without token logs are missing.
-- Every token is on exactly one card. DeepSeek has its own card whichever provider served it, and an AI without its own design gets one in its own colour.
+- Every token is on exactly one card. DeepSeek has its own card whichever provider served it, and an AI without its own design gets one in its own color.
 - The edge of a card shows its rarity: Mythic from 10 billion tokens, Legendary from 1 billion, Epic from 100 million, Rare from 1 million, Common below.
 
 ## Add your own
