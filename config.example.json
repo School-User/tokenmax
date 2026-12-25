@@ -1,0 +1,8 @@
+{
+  "year": 2026,
+  "timezone": "America/Denver",
+  "machines": [
+    {"name": "Laptop", "sources": {"claude": [], "codex": []}}
+  ],
+  "known_gaps": []
+}
