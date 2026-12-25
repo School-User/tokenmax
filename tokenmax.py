@@ -65,6 +65,11 @@ def refresh(led, cfg, now):
     """Run every collector at the same time. Each one succeeds or fails alone; a failure leaves its old rows as they are."""
     jobs = []
     for m in cfg['machines']:
+        if m.get('push'):  # this machine sends its rows itself (--export there, --import here); only check that it still does
+            name = m['name'] + ' / sent'; ok = led.db.execute('select ok_at from sources where name=?', (name,)).fetchone(); at = ok and ok[0] and dt.datetime.fromisoformat(ok[0]).astimezone(led.zone)
+            why = 'offline' if not at or now - at > dt.timedelta(minutes=m['push']) else 'nothing sent since the year ended' if at.year <= cfg['year'] < now.year else None
+            with led.db: led.db.execute('insert into sources values(?,?,null,?) on conflict(name) do update set error=excluded.error', (name, m['name'], why))
+            print(f"  {'FAILED ' if why else 'ok     '} {name}{': ' + why if why else ''}"); continue
         for s, args in m['sources'].items():
             f = os.path.join(HERE, 'sources', s + '.py')
             far = [os.path.expanduser(a) for a in m.get('run', [])]
@@ -93,6 +98,16 @@ def refresh(led, cfg, now):
             print(f'  FAILED  {name}: {why}')
 
 
+def receive(led, name, lines, now):
+    """Rows from another machine's --export. All or nothing."""
+    rows = [json.loads(l) for l in lines]
+    if any(len(r) != 11 or not all(isinstance(v, int) and v >= 0 for v in r[6:]) for r in rows): sys.exit('These are not ledger rows.')
+    with led.db:
+        led.add(rows)
+        led.db.execute('insert into sources values(?,?,?,null) on conflict(name) do update set ok_at=excluded.ok_at, error=null', (name + ' / sent', name, now.isoformat()))
+    return len(rows)
+
+
 def when(iso, zone, form='%b %-d, %Y, %-I:%M %p %Z'):
     return dt.datetime.fromisoformat(iso).astimezone(zone).strftime(form) if iso else 'never'
 
@@ -105,15 +120,20 @@ def state(led, cfg, now):
     return led.total(y), led.updated(), led.failed(), 'Year in progress' if now.year <= y else 'Year ended, not archived yet'
 
 
+def books(led, cfg, now):
+    """The ledger to read from (the frozen copy once a year is archived) and what state() says about it."""
+    y = cfg['year']; s = state(led, cfg, now)
+    return (Ledger(archive_file(y)[:-5] + '-ledger.db', led.zone) if s[3].startswith('Final') else led), y, s
+
+
 def show(led, cfg, now, look='plain'):
     """look: plain (also for pipes and simple terminals), card (the gold card) or cards (gold card and one per AI)"""
-    y = cfg['year']; total, updated, failed, status = state(led, cfg, now); warn = missing(led, failed)
+    src, y, (total, updated, failed, status) = books(led, cfg, now); warn = missing(led, failed)
     if look == 'plain':
         return '\n'.join([LINE, f'{"":10}TOKENMAX {y}', LINE, '', f'January 1 - December 31, {y}', '', 'TOTAL TOKENS USED', f'{total:,}', '',
                           f'Last updated: {when(updated, led.zone)}', f'Status: {status}', *([''] + warn if warn else []), LINE])
     import cards
-    src = Ledger(archive_file(y)[:-5] + '-ledger.db', led.zone) if status.startswith('Final') else led
-    c = cards.pick(src.db.execute(f'select provider, model, day, sum({TOTAL}) from usage where day between ? and ? group by 1, 2, 3', span(y))); src is led or src.db.close()
+    c = cards.pick(src.db.execute(f'select provider, model, day, sum({TOTAL}) from usage where day between ? and ? group by 1, 2, 3', span(y)))
     gold = cards.main_card(y, total, when(updated, led.zone), status, c)
     if look == 'card' or not c: return '\n'.join(gold + warn)
     rest, wide = cards.album(c, total, y, shutil.get_terminal_size((155, 60)).columns); a, b = (max(0, n) * ' ' for n in ((wide - cards.MW) // 2, (cards.MW - wide) // 2))
@@ -174,10 +194,20 @@ def main(argv=None, now=None):
     p.add_argument('--details', action='store_true', help='also show machines, providers, months and known gaps')
     p.add_argument('--archive', action='store_true', help='after the year has ended: refresh and save the final total for good')
     p.add_argument('--incomplete', action='store_true', help='with --archive: accept that a machine could not be read')
+    p.add_argument('--export', metavar='DAYS', type=int, help='print the ledger rows of the last DAYS days, for --import on another machine')
+    p.add_argument('--import', metavar='NAME', dest='name', help='add rows from standard input, sent by machine NAME')
+    p.add_argument('--publish', metavar='FILE', help='write the public totals as JSON: numbers per AI, nothing about machines')
     a = p.parse_args(argv)
     if not os.path.exists(CONFIG): sys.exit(f'No settings yet. Copy {HERE}/config.example.json to {CONFIG} and list your machines.')
     cfg = json.load(open(CONFIG)); zone = ZoneInfo(cfg['timezone']); now = now or dt.datetime.now(zone)
     os.makedirs(DATA, mode=0o700, exist_ok=True); led = Ledger(os.path.join(DATA, 'ledger.db'), zone)
+    if a.export is not None:
+        for r in led.db.execute('select id, machine, tool, provider, model, day, inp, out, reas, read, write from usage where day >= ?', ((now - dt.timedelta(days=a.export)).strftime('%Y-%m-%d'),)): print(json.dumps(r))
+        return 0
+    if a.name: print(receive(led, a.name, sys.stdin, now), 'rows received'); return 0
+    if a.publish:
+        import publish
+        return publish.write(a.publish, *books(led, cfg, now))
     if a.archive: archive(led, cfg, now, a.incomplete)
     elif a.refresh: print('Reading usage records...'); refresh(led, cfg, now); print()
     colour = sys.stdout.isatty() and os.environ.get('COLORTERM') in ('truecolor', '24bit') and 'NO_COLOR' not in os.environ and shutil.get_terminal_size().columns >= 76

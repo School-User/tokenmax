@@ -1,0 +1,7 @@
+[Unit]
+Description=TokenMax: send counts every 15 minutes, 5 minutes before the coordinator publishes
+[Timer]
+OnCalendar=*:10/15
+Persistent=true
+[Install]
+WantedBy=timers.target

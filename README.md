@@ -58,6 +58,12 @@ Everything is in `~/.config/tokenmax/config.json`:
 - `local_servers` prevents double counting: requests that OpenCode sent to your own Ollama server count from the server's log, not twice.
 - `history` files hold finished records whose logs are gone. `swarm` reads the logs of my own worker scripts and is probably not useful to you.
 
+## Put the total on a website
+
+`tokenmax --publish tokens.json` writes the totals per AI, split into new and cached tokens. It holds no machine names, model names or sessions.
+
+My website shows it live: [school-user.github.io](https://school-user.github.io). The scripts and timers in `sync/` do that every 15 minutes. One machine, the coordinator, reads the others and pushes the file to the [`data`](https://github.com/School-User/tokenmax/tree/data) branch, where the page loads it. A laptop that the coordinator cannot reach sends its own rows with `--export` and `--import`. If a machine is off, its last count stays. After December 31 the coordinator waits until every machine has reported once more, then archives the year and publishes it as final.
+
 ## How it counts
 
 - Total = uncached input + output (with reasoning) + cache reads + cache writes. Tools report these differently, so each reader brings them to the same form first. Expect cache reads to be most of it.

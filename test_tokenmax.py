@@ -1,5 +1,5 @@
 """python3 test_tokenmax.py   (no network, no real data: everything happens in a temporary folder)"""
-import contextlib, datetime as dt, io, json, os, re, stat, tempfile, unittest
+import contextlib, datetime as dt, io, json, os, re, stat, sys, tempfile, unittest
 from zoneinfo import ZoneInfo
 import tokenmax as T
 from sources import claude, codex, ollama, opencode, swarm
@@ -84,6 +84,47 @@ class Command(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(os.stat(f).st_mode), 0o444); self.assertEqual(json.load(open(f))['machine'], {'A': 1000, 'B': 234})
         self.assertIn('Final, archived Jan 1, 2027', re.sub('\x1b[^m]*m', '', self.run_('--cards', now=NEW_YEAR)).replace('▀', ' '))
         json.dump([row('late', n=9)], open(self.d.name + '/h.json', 'w')); self.assertIn('\n1,234\n', self.run_('--refresh', now=NEW_YEAR)); self.assertIn('already archived', self.run_('--archive', now=NEW_YEAR))
+
+
+class Website(Command):
+    """--export on one machine, --import and --publish on another"""
+    def out(self): return json.load(open(self.d.name + '/tokens.json'))
+    def publish(self, now=NOW): return self.run_('--publish', self.d.name + '/tokens.json', now=now)
+
+    def send(self, rows, now=NOW):
+        old = sys.stdin; sys.stdin = io.StringIO('\n'.join(map(json.dumps, rows)))
+        try: return self.run_('--import', 'Far', now=now)
+        finally: sys.stdin = old
+
+    def push_cfg(self):
+        c = json.load(open(T.CONFIG)); c['machines'].append(dict(name='Far', push=45)); json.dump(c, open(T.CONFIG, 'w'))
+
+    def test_only_totals_become_public(self):
+        secret = [['ssh:192.168.0.9', 'secret-host', 'tool', p, 'private-model', '2026-06-01', 1, 2, 1, 100, 4] for p in ('Anthropic',)] + [['x', 'secret-host', 'tool', 'my-private-proxy', 'm', '2026-06-01', 10, 0, 0, 0, 0]]
+        self.cfg('on'); self.push_cfg(); self.run_('--refresh'); self.send(secret); self.assertIn('ok      Far', self.run_('--refresh')); self.publish(); o = self.out(); t = json.dumps(o)
+        for w in ('secret', 'private', '192.168', 'Far', 'Home', 'Server', 'tool', 'ssh', self.d.name): self.assertNotIn(w, t)
+        self.assertEqual(set(o), {'schema', 'year', 'status', 'synced_at', 'complete', 'total', 'new', 'cached', 'detail', 'cards'})
+        self.assertEqual((o['total'], o['new'], o['cached'], o['complete']), (1234 + 117, 1234 + 17, 100, True)); self.assertEqual(o['detail'], dict(input=1245, output=2, reasoning=1, cache_write=4, cache_read=100))
+        self.assertEqual({c['name']: c['total'] for c in o['cards']}, {'Other': 1244, 'Claude': 107}); self.assertEqual(sum(c['new'] + c['cached'] for c in o['cards']), o['total'])
+
+    def test_silent_machine_keeps_its_count(self):
+        self.cfg('on'); self.push_cfg(); self.send([row('f', n=50)], NOW - dt.timedelta(minutes=46)); self.assertIn('Far / sent: offline', self.run_('--refresh')); self.publish()
+        self.assertEqual((self.out()['total'], self.out()['complete']), (1284, False)); self.send([row('f', n=60)]); self.run_('--refresh'); self.publish(); self.assertEqual((self.out()['total'], self.out()['complete']), (1294, True))
+
+    def test_published_total_never_goes_down(self):
+        self.cfg('on'); self.run_('--refresh'); self.publish(); os.remove(T.DATA + '/ledger.db'); self.cfg('off'); self.run_('--refresh'); self.assertIn('Not published', self.publish()); self.assertEqual(self.out()['total'], 1234)
+
+    def test_bad_rows_are_refused_whole(self):
+        self.push_cfg(); self.assertIn('not ledger rows', self.send([row('ok'), row('bad', n=-5)])); self.assertNotIn('ok      Far', self.run_('--refresh'))
+
+    def test_final_numbers_wait_for_every_machine(self):
+        self.cfg('on'); self.push_cfg(); self.send([row('f', n=50)], NEW_YEAR - dt.timedelta(minutes=5)); self.assertIn('Not archived', self.run_('--archive', now=NEW_YEAR))
+        later = NEW_YEAR + dt.timedelta(minutes=10); self.send([row('f', n=70), row('g', '2027-01-01', 9)], later); self.run_('--archive', now=later); self.publish(later)
+        self.assertEqual((self.out()['total'], self.out()['status']), (1304, 'final')); self.send([row('h', n=500)], later); self.publish(later); self.assertEqual(self.out()['total'], 1304)
+
+    def test_export_fits_import(self):
+        self.cfg('on'); self.run_('--refresh'); r = [json.loads(l) for l in self.run_('--export', '400').splitlines()]; self.assertEqual(sum(x[6] for x in r), 1239); self.assertEqual(self.run_('--export', '1').count('\n'), 1)  # only the row of January 1
+        os.remove(T.DATA + '/ledger.db'); self.assertIn('3 rows', self.send(r)); self.assertIn('\n1,234\n', self.run_())
 
 
 class Cards(unittest.TestCase):

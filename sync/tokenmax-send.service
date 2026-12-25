@@ -1,0 +1,7 @@
+[Unit]
+Description=TokenMax: send this machine's token counts to the coordinator
+[Service]
+Type=oneshot
+ExecStart=%h/Projects/tokenmax/sync/send.sh
+Nice=19
+TimeoutStartSec=300

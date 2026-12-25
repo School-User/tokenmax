@@ -161,11 +161,17 @@ def short(n):
     return str(n)
 
 
+def who(provider, model): return next((s for s in SET if s[1](provider, model or '')), None)
+
+
+def tier(n): return next(t for v, t in TIERS if n >= v)
+
+
 def pick(rows):
     """rows: (provider, model, day, tokens). Returns the cards of the set, largest first."""
     found = {}
     for p, m, d, n in rows:
-        m = m or ''; s = next((s for s in SET if s[1](p, m)), None) or next((c['set'] for c in found.values() if c['set'][0] == p), None)
+        m = m or ''; s = who(p, m) or next((c['set'] for c in found.values() if c['set'][0] == p), None)
         if not s: h = sum(map(ord, p)) * .137; s = (p, None, rings(h), *('%02x%02x%02x' % tuple(map(int, hsv(h, *v))) for v in ((.45, 1), (.7, .10), (.08, 1))))
         c = found.setdefault(s[0], dict(set=s, total=0, models={}, days={})); c['total'] += n; c['models'][m] = c['models'].get(m, 0) + n; c['days'][d] = c['days'].get(d, 0) + n
     return sorted(found.values(), key=lambda c: -c['total'])
@@ -178,10 +184,10 @@ W, H, ART = 36, 27, 27  # card size in characters, height of the picture in pixe
 
 
 def card(c, n, of, total, year):
-    name, _, art, accent, body, ink = c['set']; accent, body, ink = hexa(accent), hexa(body), hexa(ink); tier = next(t for v, t in TIERS if c['total'] >= v); dim = mix(body, ink, .62)
+    name, _, art, accent, body, ink = c['set']; accent, body, ink = hexa(accent), hexa(body), hexa(ink); rank = tier(c['total']); dim = mix(body, ink, .62)
 
     def paint(x, y):
-        if edge(x, y, W, 2 * H): return foil(tier, x / W, y / W)
+        if edge(x, y, W, 2 * H): return foil(rank, x / W, y / W)
         a = art((x - W / 2) / (W / 2), (y - ART / 2) / (W / 2)); return mix(a, body, (y - ART + 6) / 6) if y < ART else body
     k = Canvas(W, H, paint); k.round(1)
     k.big(ART + 4, short(c['total']), lambda x, y: mix(mix(accent, (255, 255, 255), .45) if sum(body) < 380 else accent, accent, y))
@@ -189,7 +195,7 @@ def card(c, n, of, total, year):
     model = max(c['models'], key=c['models'].get).split('/')[-1] or 'not recorded'; best = max(c['days'], key=c['days'].get); r = 20
     for a, b in (('tokens', f"{c['total']:,}"), ('share', f"{100 * c['total'] / total:.1f}%" if c['total'] > total / 1000 else 'under 0.1%'), ('model', model if len(model) < 25 else model[:23] + '…'), ('top day', f"{date(best)}, {short(c['days'][best])}")):
         k.write('<', r, a, dim); k.write('>', r, b, ink); r += 1
-    k.write('<', H - 2, f'{n}/{of}', accent, True); k.write('^', H - 2, '· ' + tier + ' ·', accent, True); k.write('>', H - 2, str(year), accent, True)
+    k.write('<', H - 2, f'{n}/{of}', accent, True); k.write('^', H - 2, '· ' + rank + ' ·', accent, True); k.write('>', H - 2, str(year), accent, True)
     return k.lines()
 
 
