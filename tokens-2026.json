@@ -1,0 +1,75 @@
+{
+ "schema": 1,
+ "year": 2026,
+ "status": "final",
+ "synced_at": "2027-01-01T07:15:38Z",
+ "complete": true,
+ "total": 23546490550,
+ "new": 719297351,
+ "cached": 22827193199,
+ "detail": {
+  "input": 282593354,
+  "output": 111251221,
+  "reasoning": 15998920,
+  "cache_write": 325452776,
+  "cache_read": 22827193199
+ },
+ "cards": [
+  {
+   "name": "Claude",
+   "total": 15360085677,
+   "new": 404782848,
+   "cached": 14955302829,
+   "tier": "MYTHIC"
+  },
+  {
+   "name": "DeepSeek",
+   "total": 4607995148,
+   "new": 220704738,
+   "cached": 4387290410,
+   "tier": "LEGENDARY"
+  },
+  {
+   "name": "Codex",
+   "total": 3101850992,
+   "new": 44264720,
+   "cached": 3057586272,
+   "tier": "LEGENDARY"
+  },
+  {
+   "name": "OpenCode Zen",
+   "total": 194110372,
+   "new": 12459076,
+   "cached": 181651296,
+   "tier": "EPIC"
+  },
+  {
+   "name": "Local AI",
+   "total": 187786702,
+   "new": 29675136,
+   "cached": 158111566,
+   "tier": "EPIC"
+  },
+  {
+   "name": "Other",
+   "total": 83940961,
+   "new": 7012081,
+   "cached": 76928880,
+   "tier": "RARE"
+  },
+  {
+   "name": "OpenRouter",
+   "total": 10619186,
+   "new": 345842,
+   "cached": 10273344,
+   "tier": "RARE"
+  },
+  {
+   "name": "Gemini",
+   "total": 101512,
+   "new": 52910,
+   "cached": 48602,
+   "tier": "COMMON"
+  }
+ ]
+}
